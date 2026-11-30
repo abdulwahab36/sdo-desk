@@ -117,7 +117,7 @@
     // a file removed in the app is left in Drive: older backups, or another phone, may still need it
     Object.keys(D.fmap).forEach(k => { if (!live.has(k)) delete D.fmap[k]; });
     D.fcount = all.length; D.fbytes = all.reduce((a, r) => a + (r.size || 0), 0);
-    return new Blob([JSON.stringify(Object.assign({}, S, { _dfiles: files }))], { type: 'application/json' });
+    return new Blob([JSON.stringify(Object.assign({}, S, { _dfiles: files, _fu: (()=>{try{return JSON.parse(localStorage.getItem('sdodesk.fu.v1')||'null')}catch(e){return null}})() }))], { type: 'application/json' });
   }
   async function prune() {
     try {
@@ -246,7 +246,9 @@
   const origRender = window.render;
   window.render = function () { origRender.apply(this, arguments); decorate(); };
   window.addEventListener('hashchange', () => setTimeout(decorate, 0));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { setTimeout(decorate, 0); autoSync(); } });
+  // Follow-ups (./fu/) saves its own data and marks it here; the next backup then includes it
+  function fuCheck() { try { const d2 = JSON.parse(localStorage.getItem(DKEY) || '{}'); if (d2.fuDirty && D.connected) { D.dirty = true; D.seq = (D.seq || 0) + 1; delete D.fuDirty; saveD(); } } catch (e) { /* ignore */ } }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { setTimeout(decorate, 0); fuCheck(); autoSync(); } });
   window.addEventListener('online', autoSync);
 
   /* ---------- start ---------- */
@@ -266,5 +268,5 @@
       else if (D.connected) { D.paused = true; saveD(); }
       render();
     }
-  } else setTimeout(autoSync, 2500);
+  } else { fuCheck(); setTimeout(autoSync, 2500); }
 })();
